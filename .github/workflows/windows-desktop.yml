@@ -8,6 +8,7 @@ on:
       - ".github/workflows/windows-desktop.yml"
       - "source/**"
       - "installer/**"
+      - "launcher/**"
       - "README.md"
   workflow_dispatch:
 
@@ -59,6 +60,15 @@ jobs:
           $projectDirectory = Join-Path $extractDirectory 'Project365_Windows'
           if (-not (Test-Path -LiteralPath $projectDirectory)) {
             throw 'The reconstructed archive does not contain Project365_Windows.'
+          }
+
+          $launcherSource = Join-Path $env:GITHUB_WORKSPACE 'launcher'
+          foreach ($name in @('Start-Project-365.ps1', 'Create-Desktop-Shortcut.ps1')) {
+            $override = Join-Path $launcherSource $name
+            if (-not (Test-Path -LiteralPath $override -PathType Leaf)) {
+              throw "Missing corrected launcher file: $override"
+            }
+            Copy-Item -LiteralPath $override -Destination (Join-Path $projectDirectory $name) -Force
           }
 
           $requiredFiles = @(
