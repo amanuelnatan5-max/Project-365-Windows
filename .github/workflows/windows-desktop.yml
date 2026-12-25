@@ -1,0 +1,108 @@
+name: Build Project 365 Windows Desktop
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/windows-desktop.yml"
+      - "source/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-package:
+    name: Assemble and validate desktop package
+    runs-on: windows-latest
+    steps:
+      - name: Check out source bundle
+        uses: actions/checkout@v4
+
+      - name: Reconstruct, validate, and package Project 365
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $parts = @(
+            'source/part-01.b64',
+            'source/part-01b.b64',
+            'source/part-02.b64',
+            'source/part-03.b64',
+            'source/part-04.b64',
+            'source/part-05.b64',
+            'source/part-06.b64',
+            'source/part-07.b64',
+            'source/part-08.b64'
+          )
+
+          foreach ($part in $parts) {
+            if (-not (Test-Path -LiteralPath $part)) {
+              throw "Missing source segment: $part"
+            }
+          }
+
+          $encoded = ($parts | ForEach-Object {
+            (Get-Content -LiteralPath $_ -Raw).Trim()
+          }) -join ''
+
+          $zipBytes = [Convert]::FromBase64String($encoded)
+          $sourceZip = Join-Path $env:RUNNER_TEMP 'Project365-source.zip'
+          [System.IO.File]::WriteAllBytes($sourceZip, $zipBytes)
+
+          $extractDirectory = Join-Path $env:RUNNER_TEMP 'Project365-source'
+          Expand-Archive -LiteralPath $sourceZip -DestinationPath $extractDirectory -Force
+
+          $projectDirectory = Join-Path $extractDirectory 'Project365_Windows'
+          if (-not (Test-Path -LiteralPath $projectDirectory)) {
+            throw 'The reconstructed archive does not contain Project365_Windows.'
+          }
+
+          $requiredFiles = @(
+            'Project365.html',
+            'Start-Project-365.ps1',
+            'Start-Project-365.bat',
+            'Create-Desktop-Shortcut.ps1',
+            'Create-Desktop-Shortcut.bat',
+            'README.txt',
+            'VERSION.txt'
+          )
+          foreach ($file in $requiredFiles) {
+            if (-not (Test-Path -LiteralPath (Join-Path $projectDirectory $file))) {
+              throw "Required project file is missing: $file"
+            }
+          }
+
+          $launcher = Get-Content -LiteralPath (Join-Path $projectDirectory 'Start-Project-365.ps1') -Raw
+          if ($launcher -notmatch '--new-window' -or $launcher -notmatch '--start-maximized') {
+            throw 'Desktop launcher must open a normal maximized browser window.'
+          }
+          if ($launcher -match '--kiosk|--start-fullscreen|--app(?:=|\s)') {
+            throw 'Kiosk, fullscreen, and app-window launch modes are not allowed.'
+          }
+
+          $html = Get-Content -LiteralPath (Join-Path $projectDirectory 'Project365.html') -Raw
+          if ($html -notmatch '<title>PROJECT 365 — Bodyweight Training</title>') {
+            throw 'The neutral Project 365 application title was not found.'
+          }
+          if ($html -match 'Your personal bodyweight training plan|Your 2027 training rules|MAKE IT WORK FOR YOU') {
+            throw 'Personalized interface copy remains in the application.'
+          }
+
+          $version = (Get-Content -LiteralPath (Join-Path $projectDirectory 'VERSION.txt') -Raw).Trim()
+          if ($version -ne '2.4.0') {
+            throw "Expected version 2.4.0 but found $version."
+          }
+
+          $outputZip = Join-Path $env:RUNNER_TEMP 'PROJECT-365-v2.4.0-Windows.zip'
+          Compress-Archive -LiteralPath $projectDirectory -DestinationPath $outputZip -Force
+          Write-Host "Created $outputZip"
+
+      - name: Upload downloadable Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: PROJECT-365-v2.4.0-Windows
+          path: ${{ runner.temp }}/PROJECT-365-v2.4.0-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
