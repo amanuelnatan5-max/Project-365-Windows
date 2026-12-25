@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/windows-desktop.yml"
       - "source/**"
+      - "installer/**"
+      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -14,13 +16,13 @@ permissions:
 
 jobs:
   build-windows-package:
-    name: Assemble and validate desktop package
+    name: Build and validate Project 365 Windows installer
     runs-on: windows-latest
     steps:
       - name: Check out source bundle
         uses: actions/checkout@v4
 
-      - name: Reconstruct, validate, and package Project 365
+      - name: Reconstruct and validate Project 365 source
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -95,14 +97,63 @@ jobs:
             throw "Expected version 2.4.0 but found $version."
           }
 
-          $outputZip = Join-Path $env:RUNNER_TEMP 'PROJECT-365-v2.4.0-Windows.zip'
-          Compress-Archive -LiteralPath $projectDirectory -DestinationPath $outputZip -Force
-          Write-Host "Created $outputZip"
+          if (-not (Test-Path -LiteralPath 'installer/Project365.iss')) {
+            throw 'Inno Setup installer definition is missing.'
+          }
 
-      - name: Upload downloadable Windows package
+          $buildDirectory = Join-Path $env:GITHUB_WORKSPACE 'build'
+          New-Item -ItemType Directory -Path $buildDirectory -Force | Out-Null
+          Copy-Item -LiteralPath $projectDirectory -Destination $buildDirectory -Recurse -Force
+
+          $portableZip = Join-Path $env:RUNNER_TEMP 'PROJECT-365-v2.4.0-Windows-Portable.zip'
+          Compress-Archive -LiteralPath $projectDirectory -DestinationPath $portableZip -Force
+          Write-Host "Created portable package: $portableZip"
+
+          "PROJECT365_SOURCE_DIR=$projectDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install Inno Setup compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) {
+            choco install innosetup --yes --no-progress
+          }
+          if (-not (Test-Path -LiteralPath $iscc)) {
+            throw 'Inno Setup compiler was not found after installation.'
+          }
+          Write-Host "Using $iscc"
+          "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile Windows Setup.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $outputDirectory = Join-Path $env:RUNNER_TEMP 'Project365-installer'
+          New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
+          & $env:ISCC_PATH "/DSourceDir=$env:PROJECT365_SOURCE_DIR" "/DOutputDir=$outputDirectory" "installer/Project365.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+          }
+          $setup = Join-Path $outputDirectory 'PROJECT-365-v2.4.0-Setup.exe'
+          if (-not (Test-Path -LiteralPath $setup)) {
+            throw 'Setup.exe was not produced.'
+          }
+          Write-Host "Created installer: $setup"
+          "PROJECT365_SETUP_PATH=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: PROJECT-365-v2.4.0-Windows
-          path: ${{ runner.temp }}/PROJECT-365-v2.4.0-Windows.zip
+          name: PROJECT-365-v2.4.0-Setup
+          path: ${{ runner.temp }}/Project365-installer/PROJECT-365-v2.4.0-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: PROJECT-365-v2.4.0-Windows-Portable
+          path: ${{ runner.temp }}/PROJECT-365-v2.4.0-Windows-Portable.zip
           if-no-files-found: error
           retention-days: 30
