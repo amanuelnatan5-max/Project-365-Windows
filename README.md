@@ -2,31 +2,32 @@
 
 Version: **2.4.0**
 
-Project 365 is an offline-first 2027 bodyweight training tracker.
+Project 365 is an offline-first bodyweight training tracker.
 
-## Windows installer
+## Native Windows application
 
-The GitHub Actions workflow builds a real Windows installer named:
+The current desktop release is a Windows executable with its own application window. It has a normal Windows title bar, taskbar presence, minimize/maximize/close buttons, resizing, and its own application icon. It does not open an Edge browser window or show browser tabs or an address bar.
 
-`PROJECT-365-v2.4.0-Setup.exe`
+The application embeds Microsoft's WebView2 control inside a native WinForms window. The installer checks for the Microsoft Edge WebView2 Runtime and downloads Microsoft's official Evergreen Runtime bootstrapper if it is not already installed. The desktop host is published self-contained for 64-bit Windows.
 
-Open the repository's **Actions** tab, open the latest successful **Build Project 365 Windows Desktop** run, and download the **PROJECT-365-v2.4.0-Setup** artifact. Extract the downloaded artifact ZIP and run the EXE inside it.
+## Install or update
 
-The installer copies the application into the current Windows user's Programs folder, creates a Start Menu shortcut, optionally creates a desktop shortcut, and registers an uninstaller in Windows Settings.
+Open the repository's **Actions** tab, select the latest successful **Build Project 365 Windows Desktop** run, and download the artifact named:
 
-## Taskbar behavior
+`PROJECT-365-v2.4.0-Desktop-Setup`
 
-The installed app opens in a normal, maximized Microsoft Edge window—not kiosk mode, fullscreen mode, or an Edge app window. The Windows taskbar and standard window controls therefore remain available.
+Extract the downloaded artifact ZIP and run `PROJECT-365-v2.4.0-Desktop-Setup.exe`. It updates the existing installation using the same installer identity.
 
-## Important technical note
+## Progress migration
 
-The installer does not bundle a second browser engine. It uses Microsoft Edge when installed, or the system's default browser as a fallback. This keeps installation small and avoids adding a large runtime to a lightweight offline HTML application. It is an installer for the desktop-style app, not a standalone native rendering engine.
+The previous browser version stored workout history in Edge's local browser storage. The native Windows app stores its records in a persistent app profile at:
 
-## Local data
+`%LOCALAPPDATA%\PROJECT 365\WebView2`
 
-Workout records are stored in the browser profile on the PC. Use **Settings → Export full backup** regularly. Clearing browser data can remove local progress.
+This folder is outside the installation directory and is not overwritten by application updates.
 
+Before switching from the browser version, open its Settings tab and select **Export full backup**. Then open the native desktop app, go to **Settings → Restore backup**, and select the JSON backup. This transfers completed workouts, performance data, measurements, and preferences.
 
-## Launcher correction in the latest build
+## Offline use
 
-The launcher selects the Microsoft Edge executable as a scalar path and does not index it as an array. This prevents PowerShell from accidentally passing only the first character of the path to Edge. If Edge is unavailable at the standard locations, the launcher opens the HTML app through the Windows default browser.
+The workout interface and training plan are stored locally. WebView2 Runtime is required for the native application window. The installer downloads it from Microsoft only when it is missing.
