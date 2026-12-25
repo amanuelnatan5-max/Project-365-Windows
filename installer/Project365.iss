@@ -11,6 +11,7 @@ AppPublisher={#AppPublisher}
 DefaultDirName={localappdata}\Programs\PROJECT 365
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+DisableDirPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
