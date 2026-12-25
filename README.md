@@ -25,3 +25,8 @@ The installer does not bundle a second browser engine. It uses Microsoft Edge wh
 ## Local data
 
 Workout records are stored in the browser profile on the PC. Use **Settings → Export full backup** regularly. Clearing browser data can remove local progress.
+
+
+## Launcher correction in the latest build
+
+The launcher selects the Microsoft Edge executable as a scalar path and does not index it as an array. This prevents PowerShell from accidentally passing only the first character of the path to Edge. If Edge is unavailable at the standard locations, the launcher opens the HTML app through the Windows default browser.
