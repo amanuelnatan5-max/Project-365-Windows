@@ -9,6 +9,7 @@ on:
       - "source/**"
       - "installer/**"
       - "launcher/**"
+      - "desktop/**"
       - "README.md"
   workflow_dispatch:
 
@@ -121,6 +122,36 @@ jobs:
 
           "PROJECT365_SOURCE_DIR=$projectDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish native Windows application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $desktopDirectory = Join-Path $env:GITHUB_WORKSPACE 'desktop'
+          Copy-Item -LiteralPath (Join-Path $env:PROJECT365_SOURCE_DIR 'Project365.html') -Destination (Join-Path $desktopDirectory 'Project365.html') -Force
+
+          $nativeOutput = Join-Path $env:RUNNER_TEMP 'Project365-native'
+          New-Item -ItemType Directory -Path $nativeOutput -Force | Out-Null
+          dotnet publish (Join-Path $desktopDirectory 'Project365.Desktop.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $nativeOutput
+          if ($LASTEXITCODE -ne 0) {
+            throw "Native desktop publish failed with exit code $LASTEXITCODE."
+          }
+
+          foreach ($required in @('Project365.exe', 'Project365.html', 'app.ico')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $nativeOutput $required))) {
+              throw "Native desktop output is missing: $required"
+            }
+          }
+
+          $nativePortable = Join-Path $env:RUNNER_TEMP 'PROJECT-365-v2.4.0-Native-Portable.zip'
+          Compress-Archive -Path (Join-Path $nativeOutput '*') -DestinationPath $nativePortable -Force
+          "NATIVE_OUTPUT_DIR=$nativeOutput" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "NATIVE_PORTABLE_ZIP=$nativePortable" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Install Inno Setup compiler
         shell: pwsh
         run: |
@@ -141,11 +172,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $outputDirectory = Join-Path $env:RUNNER_TEMP 'Project365-installer'
           New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
-          & $env:ISCC_PATH "/DSourceDir=$env:PROJECT365_SOURCE_DIR" "/DOutputDir=$outputDirectory" "installer/Project365.iss"
+          & $env:ISCC_PATH "/DDesktopPayloadDir=$env:NATIVE_OUTPUT_DIR" "/DOutputDir=$outputDirectory" "installer/Project365.iss"
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
           }
-          $setup = Join-Path $outputDirectory 'PROJECT-365-v2.4.0-Setup.exe'
+          $setup = Join-Path $outputDirectory 'PROJECT-365-v2.4.0-Desktop-Setup.exe'
           if (-not (Test-Path -LiteralPath $setup)) {
             throw 'Setup.exe was not produced.'
           }
@@ -155,15 +186,15 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: PROJECT-365-v2.4.0-Setup
-          path: ${{ runner.temp }}/Project365-installer/PROJECT-365-v2.4.0-Setup.exe
+          name: PROJECT-365-v2.4.0-Desktop-Setup
+          path: ${{ runner.temp }}/Project365-installer/PROJECT-365-v2.4.0-Desktop-Setup.exe
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload portable package
         uses: actions/upload-artifact@v4
         with:
-          name: PROJECT-365-v2.4.0-Windows-Portable
-          path: ${{ runner.temp }}/PROJECT-365-v2.4.0-Windows-Portable.zip
+          name: PROJECT-365-v2.4.0-Native-Portable
+          path: ${{ runner.temp }}/PROJECT-365-v2.4.0-Native-Portable.zip
           if-no-files-found: error
           retention-days: 30
