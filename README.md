@@ -2,19 +2,26 @@
 
 Version: **2.4.0**
 
-This repository packages the offline-first bodyweight training tracker for Windows.
+Project 365 is an offline-first 2027 bodyweight training tracker.
 
-## What's changed in this customization
+## Windows installer
 
-- The Windows launcher opens the tracker in a normal, maximized Microsoft Edge window, not a kiosk, fullscreen, or app-mode window. This keeps the browser title bar, window controls, and Windows taskbar accessible.
-- The interface uses neutral product language rather than describing the program as one person's personal plan.
+The GitHub Actions workflow builds a real Windows installer named:
 
-## Build
+`PROJECT-365-v2.4.0-Setup.exe`
 
-Open the **Actions** tab and select **Build Project 365 Windows Desktop**. A successful run publishes the downloadable artifact:
+Open the repository's **Actions** tab, open the latest successful **Build Project 365 Windows Desktop** run, and download the **PROJECT-365-v2.4.0-Setup** artifact. Extract the downloaded artifact ZIP and run the EXE inside it.
 
-`PROJECT-365-v2.4.0-Windows`
+The installer copies the application into the current Windows user's Programs folder, creates a Start Menu shortcut, optionally creates a desktop shortcut, and registers an uninstaller in Windows Settings.
 
-Download the artifact ZIP from the run's **Artifacts** section and extract it on Windows. Run `Start-Project-365.bat`.
+## Taskbar behavior
 
-> This is a lightweight offline desktop-style application delivered through the system browser; it is not a compiled native EXE installer.
+The installed app opens in a normal, maximized Microsoft Edge window—not kiosk mode, fullscreen mode, or an Edge app window. The Windows taskbar and standard window controls therefore remain available.
+
+## Important technical note
+
+The installer does not bundle a second browser engine. It uses Microsoft Edge when installed, or the system's default browser as a fallback. This keeps installation small and avoids adding a large runtime to a lightweight offline HTML application. It is an installer for the desktop-style app, not a standalone native rendering engine.
+
+## Local data
+
+Workout records are stored in the browser profile on the PC. Use **Settings → Export full backup** regularly. Clearing browser data can remove local progress.
